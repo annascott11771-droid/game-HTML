@@ -132,8 +132,8 @@ body {
   window.fetch = async function (input, init) {
     var url = typeof input === 'string' ? input : ((input && input.url) || '');
     var file = null;
-    if (url.endsWith('/game/index.wasm')) file = 'index.wasm';
-    else if (url.endsWith('/game/index.pck')) file = 'index.pck';
+    if (url.endsWith('game/index.wasm')) file = 'index.wasm';
+    else if (url.endsWith('game/index.pck')) file = 'index.pck';
     if (file) {
       var out = await fetchParts(parts[file]);
       return new Response(out, { status: 200, headers: {

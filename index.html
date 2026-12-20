@@ -117,7 +117,7 @@ body {
   var CDN = 'https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/';
   var parts = {
     'index.wasm': ['index.wasm.aa', 'index.wasm.ab', 'index.wasm.ac'],
-    'index.pck': ['index.pck.v2.aa', 'index.pck.v2.ab']
+    'index.pck': ['index.pck.v3.aa', 'index.pck.v3.ab']
   };
   async function fetchParts(names) {
     var buffers = await Promise.all(names.map(async function (n) {
@@ -148,7 +148,7 @@ body {
 </script>
 		<script src="https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":false,"fileSizes":{"game/index.pck":19445064,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":false,"fileSizes":{"game/index.pck":19445384,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

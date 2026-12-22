@@ -193,6 +193,7 @@ html.whale-mobile #rotateGate { display: flex; }
 (function () {
 	'use strict';
 	var CDN = 'https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/';
+	var CDN_BASES = [CDN, 'https://fastly.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/'];
 	var CACHE_NAME = 'whale-drift-v8-assets';
 	var PARTS = {
 		'index.wasm': ['index.wasm.aa', 'index.wasm.ab', 'index.wasm.ac'],
@@ -240,9 +241,21 @@ html.whale-mobile #rotateGate { display: flex; }
 			}).catch(function () { loader.persistSettled = true; updateLoaderUi(); return false; });
 		} catch (_err) { loader.persistSettled = true; updateLoaderUi(); return Promise.resolve(false); }
 	})();
+	function fetchShardResponse(name) {
+		return (async function () {
+			var lastErr = null;
+			for (var i = 0; i < CDN_BASES.length; i++) {
+				try {
+					var r = await originalFetch(CDN_BASES[i] + name, { cache: 'force-cache' });
+					if (r.ok) return r;
+					lastErr = new Error('CDN ' + r.status + ' for ' + name + ' (edge ' + i + ')');
+				} catch (e) { lastErr = e; }
+			}
+			throw lastErr || new Error('CDN unavailable for ' + name);
+		})();
+	}
 	function fetchAndStore(cache, name) {
-		return originalFetch(CDN + name, { cache: 'force-cache' }).then(function (r) {
-			if (!r.ok) throw new Error('CDN ' + r.status + ' for ' + name);
+		return fetchShardResponse(name).then(function (r) {
 			return r.arrayBuffer().then(function (buf) {
 				var bytes = new Uint8Array(buf);
 				loader.networkParts++; loader.networkBytes += bytes.length; updateLoaderUi();

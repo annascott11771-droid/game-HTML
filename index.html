@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>Whale Drift</title>
+		<title>鲸跃深潮 Whale Drift</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -90,10 +90,70 @@ body {
 	z-index: 1;
 }
 
+
+/* ---- v5.1.4: touch-phone page, rotate gate, persistent-cache loading UI ---- */
+html.whale-mobile, html.whale-mobile body { width: 100%; height: 100%; overscroll-behavior: none; }
+html.whale-mobile body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mobile-copy, .status-detail, .status-persist, #mobileFullscreenBtn { display: none; }
+html.whale-mobile .mobile-copy { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-bottom: 12px; padding: 0 24px; text-align: center; }
+.mobile-copy .mobile-kicker { font: 700 11px/1.2 Consolas, 'Segoe UI', monospace; letter-spacing: .17em; color: #7ef7da; }
+.mobile-copy strong { font: 800 30px/1.2 'Microsoft YaHei', 'Segoe UI', sans-serif; letter-spacing: .04em; color: #effffd; text-shadow: 0 4px 24px rgba(0,0,0,.55); }
+.mobile-copy strong em { font-style: normal; font-size: 14px; font-weight: 700; padding: 3px 9px; margin-left: 6px; vertical-align: middle; border: 1px solid rgba(126,247,218,.5); border-radius: 999px; color: #7ef7da; }
+.mobile-copy .mobile-lead { font-size: 13px; color: #b1e6dd; }
+html.whale-mobile #status { z-index: 20; box-sizing: border-box; padding: 12px; }
+html.whale-mobile #status-splash { display: none; }
+html.whale-mobile .status-detail { display: block; margin: 14px 22px 0; color: #c8f3e9; font-size: 13px; text-align: center; }
+html.whale-mobile #status-progress { position: static; width: min(76vw, 420px); margin: 14px auto 0; accent-color: #7ef7da; }
+html.whale-mobile .status-persist { display: block; margin: 10px 20px 0; color: #7faeb0; font-size: 11px; text-align: center; }
+html.whale-mobile #mobileFullscreenBtn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 16px 20px 0; padding: 10px 20px; border-radius: 999px; border: 1px solid #7ef7da; background: rgba(9,52,61,.9); color: #effffd; font: 700 15px/1.2 Consolas, 'Microsoft YaHei', sans-serif; }
+html.whale-mobile #mobileFullscreenBtn:active { transform: scale(.98); }
+#rotateGate { display: none; position: fixed; inset: 0; z-index: 40; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 24px; text-align: center; background: radial-gradient(ellipse at center, #063b46 0, #010911 76%); color: #eafffb; }
+#rotateGate .rotate-icon { font-size: 58px; line-height: 1; color: #7ef7da; animation: wd-rotate 2.4s ease-in-out infinite; }
+#rotateGate h2 { margin: 2px 0 0; font-size: 26px; }
+#rotateGate p { margin: 0; max-width: 360px; color: #b1e6dd; font-size: 14px; line-height: 1.7; }
+#rotateGate small { color: #78a5aa; font-size: 12px; }
+#rotateGate .whale-fs-btn { display: inline-flex; min-height: 44px; align-items: center; padding: 10px 22px; border-radius: 999px; border: 1px solid #7ef7da; background: rgba(38,135,132,.95); color: #effffd; font: 700 16px/1.2 'Microsoft YaHei', sans-serif; }
+#rotateGate .whale-fs-btn:active { transform: scale(.98); }
+@keyframes wd-rotate { 0%, 20% { transform: rotate(0deg); } 55%, 85% { transform: rotate(90deg); } 100% { transform: rotate(0deg); } }
+html.whale-mobile #rotateGate { display: flex; }
+@media (orientation: landscape) { html.whale-mobile #rotateGate { display: none !important; } }
 		</style>
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="game/index.icon.png" />
 <link rel="apple-touch-icon" href="game/index.apple-touch-icon.png"/>
 
+		<meta name="theme-color" content="#010911">
+		<meta name="mobile-web-app-capable" content="yes">
+		<meta name="apple-mobile-web-app-capable" content="yes">
+		<link rel="preconnect" href="https://testingcf.jsdelivr.net" crossorigin>
+		<link rel="dns-prefetch" href="https://testingcf.jsdelivr.net">
+
+		<script>
+		/* Detect a phone before Godot starts. The same flag is read by GDScript
+		   so Web phones use the touch HUD (DASH / MAGNET / PULSE). ?mobile=1/0 can
+		   override the hint for support or browser automation. */
+		(function () {
+			function whaleDetectMobile() {
+				try {
+					var q = new URLSearchParams(location.search).get('mobile');
+					if (q === '1' || q === 'true') return true;
+					if (q === '0' || q === 'false') return false;
+					if (navigator.userAgentData && navigator.userAgentData.mobile === true) return true;
+					var ua = navigator.userAgent || '';
+					if (/Android|iPhone|iPad|iPod|Mobile|Windows Phone|HarmonyOS|OpenHarmony/i.test(ua)) return true;
+					if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+					if (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || 9999, screen.height || 9999) <= 900) return true;
+				} catch (_err) {}
+				return false;
+			}
+			window.whaleDetectMobile = whaleDetectMobile;
+			window.__whaleIsMobile = whaleDetectMobile();
+			window.__whaleMode = window.__whaleIsMobile ? 'mobile' : 'desktop';
+			if (window.__whaleIsMobile) {
+				document.documentElement.classList.add('whale-mobile');
+				document.title = '鲸跃深潮 · 手机触控版';
+			}
+		})();
+		</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -105,50 +165,181 @@ body {
 		</noscript>
 
 		<div id="status">
+			<div class="mobile-copy" aria-hidden="true">
+				<span class="mobile-kicker">WHALE DRIFT · TOUCH EDITION</span>
+				<strong>鲸跃深潮<em>手机触控版</em></strong>
+				<span class="mobile-lead">自动启用触屏 DASH · 磁铁 · 声波 / 点右侧即可</span>
+			</div>
 			<img id="status-splash" class="show-image--true fullsize--false use-filter--true" src="game/index.png" alt="">
 			<progress id="status-progress"></progress>
+			<div id="status-detail" class="status-detail">正在唤醒深海，准备持久缓存…</div>
+			<p id="status-persist" class="status-persist"></p>
+			<button id="mobileFullscreenBtn" class="whale-fs-btn" type="button">横屏全屏游玩</button>
 			<div id="status-notice"></div>
 		</div>
 
+		<div id="rotateGate" role="status" aria-live="polite">
+			<div class="rotate-icon" aria-hidden="true">↻</div>
+			<h2>请把手机横过来</h2>
+			<p>鲸跃深潮手机版使用专门的横屏触控布局。旋转手机后会自动进入，触屏就能冲刺和吸珍珠。</p>
+			<button type="button" class="whale-fs-btn">横屏全屏游玩</button>
+			<small>若不自动旋转，请打开系统的“自动旋转”。</small>
+		</div>
+
 		<script>
-/* CDN shard loader for slow GitHub Pages routes (added 2026-12-20). Godot's loader still sees normal game/index.wasm and game/index.pck requests. */
+/* v5.1.4: persistent Cache Storage for the large wasm/pck parts, immediate
+   parallel warm-up, and an actual storage.persist() request. This replaces
+   the old per-request force-cache shim; old caches are pruned after upgrade. */
 (function () {
-  var originalFetch = window.fetch.bind(window);
-  var CDN = 'https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/';
-  var parts = {
-    'index.wasm': ['index.wasm.aa', 'index.wasm.ab', 'index.wasm.ac'],
-    'index.pck': ['index.pck.v7.aa', 'index.pck.v7.ab']
-  };
-  async function fetchParts(names) {
-    var buffers = await Promise.all(names.map(async function (n) {
-      var r = await originalFetch(CDN + n, { cache: 'force-cache' });
-      if (!r.ok) throw new Error('CDN ' + r.status + ' for ' + n);
-      return new Uint8Array(await r.arrayBuffer());
-    }));
-    var total = buffers.reduce(function (s, b) { return s + b.length; }, 0);
-    var out = new Uint8Array(total), offset = 0;
-    for (var i = 0; i < buffers.length; i++) { out.set(buffers[i], offset); offset += buffers[i].length; }
-    return out;
-  }
-  window.fetch = async function (input, init) {
-    var url = typeof input === 'string' ? input : ((input && input.url) || '');
-    var file = null;
-    if (url.endsWith('game/index.wasm')) file = 'index.wasm';
-    else if (url.endsWith('game/index.pck')) file = 'index.pck';
-    if (file) {
-      var out = await fetchParts(parts[file]);
-      return new Response(out, { status: 200, headers: {
-        'Content-Type': file === 'index.wasm' ? 'application/wasm' : 'application/octet-stream',
-        'Content-Length': String(out.byteLength)
-      }});
-    }
-    return originalFetch(input, init);
-  };
+	'use strict';
+	var CDN = 'https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/';
+	var CACHE_NAME = 'whale-drift-v8-assets';
+	var PARTS = {
+		'index.wasm': ['index.wasm.aa', 'index.wasm.ab', 'index.wasm.ac'],
+		'index.pck': ['index.pck.v8.aa', 'index.pck.v8.ab']
+	};
+	var TOTAL_BYTES = 59038314;
+	var originalFetch = window.fetch.bind(window);
+	var loader = window.__whaleLoader = {
+		cacheName: CACHE_NAME, cacheAvailable: false, persisted: false, persistSettled: false,
+		cacheParts: 0, networkParts: 0, cachedBytes: 0, networkBytes: 0,
+		loadStartedAt: Math.round(performance.now()), readyAt: 0, ready: false, lastError: ''
+	};
+	function byId(id) { return document.getElementById(id); }
+	function updateLoaderUi() {
+		var detail = byId('status-detail');
+		var got = loader.cachedBytes + loader.networkBytes;
+		if (detail && !loader.readyAt && !loader.lastError && got > 0) {
+			var mode = (loader.networkParts === 0 && loader.cacheParts > 0) ? '从持久缓存极速加载' : '正在加载游戏资源';
+			detail.textContent = mode + ' · ' + (got / 1048576).toFixed(1) + ' / ' + (TOTAL_BYTES / 1048576).toFixed(1) + ' MB';
+		}
+		var persistEl = byId('status-persist');
+		if (persistEl) {
+			if (loader.persisted) persistEl.textContent = '持久缓存已开启 · 下次打开直接读取 · 无需重复下载';
+			else if (loader.cacheAvailable && loader.persistSettled) persistEl.textContent = '资源缓存已开启 · 刷新后直接读取（由浏览器按存储策略保留）';
+			else if (loader.cacheAvailable) persistEl.textContent = '本地缓存已开启 · 持久保留申请中';
+			else persistEl.textContent = '';
+		}
+	}
+	var cachePromise = (function () {
+		if (!('caches' in window)) return Promise.resolve(null);
+		return caches.open(CACHE_NAME).then(function (c) { loader.cacheAvailable = true; updateLoaderUi(); return c; })
+			.catch(function (e) { console.warn('[WhaleCache] open failed', e); return null; });
+	})();
+	var persistPromise = (function () {
+		try {
+			if (!navigator.storage || !navigator.storage.persist) {
+				loader.persistSettled = true;
+				return Promise.resolve(false);
+			}
+			return navigator.storage.persisted().then(function (already) {
+				if (already) { loader.persisted = true; loader.persistSettled = true; updateLoaderUi(); return true; }
+				return navigator.storage.persist().then(function (granted) {
+					loader.persisted = !!granted; loader.persistSettled = true; updateLoaderUi(); return loader.persisted;
+				});
+			}).catch(function () { loader.persistSettled = true; updateLoaderUi(); return false; });
+		} catch (_err) { loader.persistSettled = true; updateLoaderUi(); return Promise.resolve(false); }
+	})();
+	function fetchAndStore(cache, name) {
+		return originalFetch(CDN + name, { cache: 'force-cache' }).then(function (r) {
+			if (!r.ok) throw new Error('CDN ' + r.status + ' for ' + name);
+			return r.arrayBuffer().then(function (buf) {
+				var bytes = new Uint8Array(buf);
+				loader.networkParts++; loader.networkBytes += bytes.length; updateLoaderUi();
+				if (!cache) return bytes;
+				return cache.put(CDN + name, new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }))
+					.catch(function (e) { console.warn('[WhaleCache] put failed', e); })
+					.then(function () { return bytes; });
+			});
+		});
+	}
+	function getPart(name) {
+		return cachePromise.then(function (cache) {
+			if (cache) {
+				return cache.match(CDN + name).then(function (hit) {
+					if (hit) return hit.arrayBuffer().then(function (buf) {
+						var bytes = new Uint8Array(buf);
+						loader.cacheParts++; loader.cachedBytes += bytes.length; updateLoaderUi();
+						return bytes;
+					});
+					return fetchAndStore(cache, name);
+				}).catch(function () { return fetchAndStore(cache, name); });
+			}
+			return fetchAndStore(null, name);
+		});
+	}
+	var assetPromises = {};
+	function getAsset(file) {
+		if (assetPromises[file]) return assetPromises[file];
+		assetPromises[file] = (function () {
+			var names = PARTS[file], chunks = new Array(names.length);
+			return Promise.all(names.map(function (n, i) { return getPart(n).then(function (b) { chunks[i] = b; }); })).then(function () {
+				var total = chunks.reduce(function (s, b) { return s + b.length; }, 0);
+				var out = new Uint8Array(total), off = 0;
+				for (var i = 0; i < chunks.length; i++) { out.set(chunks[i], off); off += chunks[i].length; }
+				return out;
+			});
+		})();
+		assetPromises[file].catch(function (e) {
+			loader.lastError = String((e && e.message) || e);
+			console.error('[WhaleCache] asset failed', file, e);
+			updateLoaderUi();
+		});
+		return assetPromises[file];
+	}
+	window.fetch = function (input, init) {
+		var url = typeof input === 'string' ? input : ((input && input.url) || '');
+		var file = null;
+		if (url.endsWith('game/index.wasm')) file = 'index.wasm';
+		else if (url.endsWith('game/index.pck')) file = 'index.pck';
+		if (!file) return originalFetch(input, init);
+		return getAsset(file).then(function (out) {
+			return new Response(out, { status: 200, headers: {
+				'Content-Type': file === 'index.wasm' ? 'application/wasm' : 'application/octet-stream',
+				'Content-Length': String(out.byteLength)
+			}});
+		});
+	};
+	window.__whaleRefreshLoaderUi = updateLoaderUi;
+	updateLoaderUi();
+	setTimeout(updateLoaderUi, 100);
+	setTimeout(updateLoaderUi, 1000);
+	// Start both assets immediately in parallel with loading the tiny loader JS,
+	// rather than waiting for the engine to request one after the other.
+	getAsset('index.wasm');
+	getAsset('index.pck');
+	// Remove old versioned cache buckets so a future update doesn't leave stale
+	// 20 MB chunks around forever.
+	cachePromise.then(function (cache) {
+		if (!cache || !caches.keys) return;
+		return caches.keys().then(function (keys) {
+			keys.forEach(function (k) { if (k.indexOf('whale-drift-') === 0 && k !== CACHE_NAME) caches.delete(k); });
+		}).catch(function () {});
+	});
 })();
 </script>
+
+		<script>
+		(function () {
+			function whaleFull() {
+				try {
+					var root = document.documentElement;
+					var request = root.requestFullscreen ? root.requestFullscreen() : Promise.resolve();
+					Promise.resolve(request).then(function () {
+						try {
+							if (screen.orientation && screen.orientation.lock) return screen.orientation.lock('landscape').catch(function () {});
+						} catch (_err) {}
+					}).catch(function (err) { console.warn('[WhaleMobile] fullscreen unavailable', err); });
+				} catch (_err) {}
+			}
+			var buttons = document.querySelectorAll('.whale-fs-btn');
+			for (var i = 0; i < buttons.length; i++) buttons[i].addEventListener('click', whaleFull);
+		})();
+		</script>
+
 		<script src="https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":false,"fileSizes":{"game/index.pck":19516952,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":true,"persistentDrops":true,"fileSizes":{"game/index.pck":19523560,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
@@ -187,6 +378,7 @@ const engine = new Engine(GODOT_CONFIG);
 	}
 
 	function displayFailureNotice(err) {
+		if (window.__whaleLoader) window.__whaleLoader.lastError = String((err && err.message) || err);
 		console.error(err);
 		if (err instanceof Error) {
 			setStatusNotice(err.message);
@@ -247,6 +439,13 @@ const engine = new Engine(GODOT_CONFIG);
 				}
 			},
 		}).then(() => {
+			if (window.__whaleLoader) {
+				window.__whaleLoader.readyAt = Math.round(performance.now());
+				window.__whaleLoader.ready = true;
+			}
+			window.__whaleReady = true;
+			document.documentElement.dataset.whaleReady = '1';
+			if (window.__whaleRefreshLoaderUi) window.__whaleRefreshLoaderUi();
 			setStatusMode('hidden');
 		}, displayFailureNotice);
 	}

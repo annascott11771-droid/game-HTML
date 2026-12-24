@@ -128,6 +128,21 @@ html.whale-mobile #rotateGate { display: flex; }
 		<link rel="dns-prefetch" href="https://testingcf.jsdelivr.net">
 
 		<script>
+		/* Godot Web needs a Secure Context. GitHub Pages "Enforce HTTPS" is
+		   temporarily unavailable while its certificate is being reissued, so
+		   send http visitors to the same URL over https before Godot starts.
+		   Local test hosts are excluded so localhost testing still works. */
+		(function () {
+			try {
+				var h = location.hostname;
+				if (location.protocol === 'http:' && h && h !== 'localhost' && h !== '127.0.0.1' && h !== '[::1]') {
+					location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+				}
+			} catch (_err) {}
+		})();
+		</script>
+
+		<script>
 		/* Detect a phone before Godot starts. The same flag is read by GDScript
 		   so Web phones use the touch HUD (DASH / MAGNET / PULSE). ?mobile=1/0 can
 		   override the hint for support or browser automation. */

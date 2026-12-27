@@ -118,7 +118,7 @@ html.whale-mobile #mobileFullscreenBtn:active { transform: scale(.98); }
 html.whale-mobile #rotateGate { display: flex; }
 @media (orientation: landscape) { html.whale-mobile #rotateGate { display: none !important; } }
 		
-/* ---- v5.1.5.1: black-curtain opening, timed by JS, whale locked to menu rect ---- */
+/* ---- v5.1.5 opening retained in v5.1.5.2, timed by JS, whale locked to menu rect ---- */
 #whaleIntro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000; opacity: 1; pointer-events: auto; -webkit-user-select: none; user-select: none; will-change: opacity; }
 #whaleIntro[hidden] { display: none !important; }
 #whaleIntro .whale-intro-title { position: absolute; left: 0; right: 0; top: clamp(55px, 14.5vh, 175px); text-align: center; opacity: 0; will-change: transform, opacity; color: #f4fffc; }
@@ -183,7 +183,7 @@ html.whale-mobile #rotateGate { display: flex; }
 			}
 		})();
 		</script>
-		<meta name="whale-version" content="5.1.5.1">
+		<meta name="whale-version" content="5.1.5.2">
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -230,23 +230,24 @@ html.whale-mobile #rotateGate { display: flex; }
 		</div>
 
 		<script>
-/* v5.1.5.1: persistent Cache Storage for the large wasm/pck parts, immediate
+/* v5.1.5.2: persistent Cache Storage for the large wasm/pck parts, immediate
    parallel warm-up, and an actual storage.persist() request. This replaces
    the old per-request force-cache shim; old caches are pruned after upgrade. */
 (function () {
 	'use strict';
 	var CDN = 'https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/';
-	var CDN_BASES = [CDN, 'https://fastly.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/'];
-	var CACHE_NAME = 'whale-drift-v10-assets';
+	var CDN_BASES = [CDN, 'https://fastly.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/', 'https://cdn.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/', 'https://gcore.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/'];
+	var CACHE_NAME = 'whale-drift-v11-assets';
 	var PARTS = {
 		'index.wasm': ['index.wasm.aa', 'index.wasm.ab', 'index.wasm.ac'],
-		'index.pck': ['index.pck.v10.aa', 'index.pck.v10.ab']
+		'index.pck': ['index.pck.v11.aa', 'index.pck.v11.ab']
 	};
-	var TOTAL_BYTES = 59083418;
+	var TOTAL_BYTES = 59096586;
+	var PART_BYTES = {"index.wasm.aa":13171584,"index.wasm.ab":13171584,"index.wasm.ac":13171586,"index.pck.v11.aa":9790916,"index.pck.v11.ab":9790916};
 	var originalFetch = window.fetch.bind(window);
 	var loader = window.__whaleLoader = {
 		cacheName: CACHE_NAME, cacheAvailable: false, persisted: false, persistSettled: false,
-		cacheParts: 0, networkParts: 0, cachedBytes: 0, networkBytes: 0,
+		cacheParts: 0, cacheSavedParts: 0, networkParts: 0, retries: 0, lastEdgeError: '', cachedBytes: 0, networkBytes: 0,
 		loadStartedAt: Math.round(performance.now()), readyAt: 0, ready: false, lastError: ''
 	};
 	function byId(id) { return document.getElementById(id); }
@@ -284,29 +285,75 @@ html.whale-mobile #rotateGate { display: flex; }
 			}).catch(function () { loader.persistSettled = true; updateLoaderUi(); return false; });
 		} catch (_err) { loader.persistSettled = true; updateLoaderUi(); return Promise.resolve(false); }
 	})();
-	function fetchShardResponse(name) {
+
+	// v5.1.5.2: bounded retry/fallback and byte-accurate progress. A request
+	// that fails while reading its body is also retried on the next CDN edge.
+	function fetchPartBytes(name) {
 		return (async function () {
 			var lastErr = null;
-			for (var i = 0; i < CDN_BASES.length; i++) {
-				try {
-					var r = await originalFetch(CDN_BASES[i] + name, { cache: 'force-cache' });
-					if (r.ok) return r;
-					lastErr = new Error('CDN ' + r.status + ' for ' + name + ' (edge ' + i + ')');
-				} catch (e) { lastErr = e; }
+			for (var pass = 0; pass < 3; pass++) {
+				for (var i = 0; i < CDN_BASES.length; i++) {
+					var edge = (i + pass) % CDN_BASES.length;
+					var got = 0;
+					var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+					var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 120000) : null;
+					try {
+						var opts = ctrl ? { cache: 'force-cache', signal: ctrl.signal } : { cache: 'force-cache' };
+						var r = await originalFetch(CDN_BASES[edge] + name, opts);
+						if (!r.ok) throw new Error('CDN ' + r.status + ' for ' + name + ' (edge ' + edge + ')');
+						var bytes;
+						if (r.body && r.body.getReader) {
+							var reader = r.body.getReader();
+							var chunks = [];
+							while (true) {
+								var step = await reader.read();
+								if (step.done) break;
+								chunks.push(step.value);
+								got += step.value.length;
+								loader.networkBytes += step.value.length;
+								updateLoaderUi();
+							}
+							bytes = new Uint8Array(got);
+							var off = 0;
+							for (var ci = 0; ci < chunks.length; ci++) { bytes.set(chunks[ci], off); off += chunks[ci].length; }
+						} else {
+							var ab = await r.arrayBuffer();
+							bytes = new Uint8Array(ab);
+							got = bytes.length;
+							loader.networkBytes += got;
+							updateLoaderUi();
+						}
+						var expected = PART_BYTES[name] || 0;
+						if (expected && bytes.length !== expected) throw new Error('short part ' + name + ': ' + bytes.length + '/' + expected);
+						loader.networkParts++;
+						loader.lastError = '';
+						updateLoaderUi();
+						return bytes;
+					} catch (e) {
+						lastErr = e;
+						loader.networkBytes = Math.max(0, loader.networkBytes - got);
+						loader.retries++;
+						loader.lastEdgeError = String((e && e.message) || e);
+						updateLoaderUi();
+					} finally {
+						if (timer) clearTimeout(timer);
+					}
+					if (pass < 2) await new Promise(function (resolve) { setTimeout(resolve, 260 * (pass + 1)); });
+				}
 			}
 			throw lastErr || new Error('CDN unavailable for ' + name);
 		})();
 	}
 	function fetchAndStore(cache, name) {
-		return fetchShardResponse(name).then(function (r) {
-			return r.arrayBuffer().then(function (buf) {
-				var bytes = new Uint8Array(buf);
-				loader.networkParts++; loader.networkBytes += bytes.length; updateLoaderUi();
-				if (!cache) return bytes;
-				return cache.put(CDN + name, new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }))
-					.catch(function (e) { console.warn('[WhaleCache] put failed', e); })
-					.then(function () { return bytes; });
-			});
+		return fetchPartBytes(name).then(function (bytes) {
+			if (cache) {
+				// Return bytes immediately; let Cache Storage copy finish in the
+				// background so WASM compile/startup is not held up by a 59MB write.
+				cache.put(CDN + name, new Response(bytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }))
+					.then(function () { loader.cacheSavedParts++; })
+					.catch(function (e) { console.warn('[WhaleCache] put failed', e); });
+			}
+			return bytes;
 		});
 	}
 	function getPart(name) {
@@ -324,6 +371,7 @@ html.whale-mobile #rotateGate { display: flex; }
 			return fetchAndStore(null, name);
 		});
 	}
+
 	var assetPromises = {};
 	function getAsset(file) {
 		if (assetPromises[file]) return assetPromises[file];
@@ -396,7 +444,7 @@ html.whale-mobile #rotateGate { display: flex; }
 		<script>
 
 /* ---------------------------------------------------------------------------
-   v5.1.5.1 black-curtain opening. Timeline (seconds):
+   v5.1.5 black-curtain opening retained in v5.1.5.2. Timeline (seconds):
    0-2 title + DEVELOPER fade in / 2-4.65 whale swims in / 4.65-5 locked at
    the exact Godot menu-whale rect / 5-7 overlay opacity 1->0, then removed.
    Godot holds its menu whale at bob=0 while __whaleIntroHold is true.
@@ -531,9 +579,81 @@ html.whale-mobile #rotateGate { display: flex; }
 })();
 
 		</script>
-		<script src="https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":true,"persistentDrops":true,"fileSizes":{"game/index.pck":19568664,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+
+/* v5.1.5.2: instant localStorage save mirror + IDBFS write-through.
+   The optional engine hook (window.__whaleGodotFS) is exposed by index.v11.js.
+   Requests coalesce: at most one IDBFS sync runs, with one trailing sync if
+   another save arrived meanwhile. This prevents "Already syncing!" and makes
+   a quick tab close retain the just-claimed XP, level, pearls and checkpoint.
+   localStorage is synchronous, so it is written before any async IDBFS wait;
+   on next boot GodotData restores these tiny files before parsing them. */
+(function () {
+	'use strict';
+	var state = window.__whaleSaveSyncStatus = {
+		requested: 0, completed: 0, failed: 0, lifecycleRequests: 0, missingHook: 0,
+		running: false, pendingAgain: false, lastError: '',
+		lastRequestedAt: 0, lastCompletedAt: 0, lastDurationMs: 0, lastReason: '',
+		mirrored: 0, lastMirroredAt: 0, mirrorError: ''
+	};
+	var MIRROR_PREFIX = 'whale-drift-save-v1:';
+	window.__whaleMirrorSave = function (key, text) {
+		try {
+			localStorage.setItem(MIRROR_PREFIX + key, text);
+			state.mirrored++;
+			state.lastMirroredAt = Date.now();
+			state.mirrorError = '';
+			return true;
+		} catch (e) {
+			state.mirrorError = String((e && e.message) || e);
+			return false;
+		}
+	};
+	window.__whaleReadMirror = function (key) {
+		try { return localStorage.getItem(MIRROR_PREFIX + key) || ''; }
+		catch (e) { state.mirrorError = String((e && e.message) || e); return ''; }
+	};
+	function finish(startedAt, err) {
+		state.running = false;
+		state.lastDurationMs = Math.round(performance.now() - startedAt);
+		if (err) { state.failed++; state.lastError = String((err && err.message) || err); }
+		else { state.completed++; state.lastCompletedAt = Date.now(); state.lastError = ''; }
+		if (state.pendingAgain) {
+			state.pendingAgain = false;
+			setTimeout(pump, 0);
+		}
+	}
+	function pump() {
+		if (state.running) { state.pendingAgain = true; return; }
+		var fs = window.__whaleGodotFS;
+		if (!fs || typeof fs.sync !== 'function') { state.missingHook++; return; }
+		state.running = true;
+		state.pendingAgain = false;
+		var startedAt = performance.now();
+		var p;
+		try { p = Promise.resolve(fs.sync()); }
+		catch (e) { p = Promise.reject(e); }
+		p.then(function (err) { finish(startedAt, err || null); },
+			function (e) { finish(startedAt, e || new Error('syncfs rejected')); });
+	}
+	window.__whaleSyncUserFS = function (reason) {
+		state.requested++;
+		state.lastRequestedAt = Date.now();
+		if (reason) state.lastReason = String(reason);
+		pump();
+		return state;
+	};
+	document.addEventListener('visibilitychange', function () {
+		if (document.visibilityState === 'hidden') { state.lifecycleRequests++; window.__whaleSyncUserFS('visibility'); }
+	});
+	window.addEventListener('pagehide', function () { state.lifecycleRequests++; window.__whaleSyncUserFS('pagehide'); });
+	window.addEventListener('beforeunload', function () { state.lifecycleRequests++; window.__whaleSyncUserFS('beforeunload'); });
+})();
+
+		</script>
+		<script src="https://testingcf.jsdelivr.net/gh/annascott11771-droid/game-HTML@main/game/index.v11.js"></script>
+		<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"game/index","experimentalVK":true,"persistentDrops":true,"fileSizes":{"game/index.pck":19581832,"game/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
